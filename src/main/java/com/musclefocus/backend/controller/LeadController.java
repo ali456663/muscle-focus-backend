@@ -4,8 +4,10 @@ import com.musclefocus.backend.model.Lead;
 import com.musclefocus.backend.repository.LeadRepository;
 import com.musclefocus.backend.service.EmailNotificationService;
 import com.musclefocus.backend.service.PaymentService;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -63,6 +65,12 @@ public class LeadController {
             
             return ResponseEntity.status(HttpStatus.CREATED).body(savedLead);
         }
+    }
+
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
+    public ResponseEntity<?> databaseUnavailable() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("code", "DATABASE_UNAVAILABLE"));
     }
 
     // Protected admin endpoint: List all leads
