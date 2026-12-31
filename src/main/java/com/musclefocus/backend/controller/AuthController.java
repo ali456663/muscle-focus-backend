@@ -15,6 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Optional;
+import com.musclefocus.backend.service.TrialEmailVerification;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -27,6 +28,7 @@ public class AuthController {
     private final String adminUsername;
     private final String adminPassword;
     private final String frontendUrl;
+    private final TrialEmailVerification verification;
 
     public AuthController(
             JwtTokenProvider tokenProvider,
@@ -35,7 +37,8 @@ public class AuthController {
             EmailNotificationService emailNotificationService,
             @Value("${musclefocus.admin.username}") String adminUsername,
             @Value("${musclefocus.admin.password}") String adminPassword,
-            @Value("${app.frontend.url}") String frontendUrl) {
+            @Value("${app.frontend.url}") String frontendUrl, TrialEmailVerification verification) {
+        this.verification = verification;
         this.tokenProvider = tokenProvider;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
@@ -56,16 +59,25 @@ public class AuthController {
                 .body("Felaktigt användarnamn eller lösenord");
     }
 
+    @PostMapping("/trial-email")
+    public ResponseEntity<Void> sendTrialCode(@RequestBody java.util.Map<String, String> body) {
+        verification.send(body.get("email"));
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/register")
     public ResponseEntity<?> registerClient(@RequestBody RegisterRequest registerRequest) {
-        if (userRepository.existsByEmail(registerRequest.getEmail())) {
+        String email = verification.address(registerRequest.getEmail());
+        if (!verification.consume(email, registerRequest.getVerificationCode()))
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Ogiltig eller utgången e-postkod.");
+        if (userRepository.existsByEmail(email)) {
             return ResponseEntity.badRequest().body("E-posten är redan registrerad");
         }
 
         User user = User.builder()
                 .fullName(registerRequest.getFullName())
                 .phoneNumber(registerRequest.getPhoneNumber())
-                .email(registerRequest.getEmail())
+                .email(email)
                 .password(passwordEncoder.encode(registerRequest.getPassword()))
                 .role("ROLE_CLIENT")
                 .build();
